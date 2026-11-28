@@ -183,6 +183,9 @@ struct {
 void
 iinit()
 {
+  extern struct sleeplock rename_lock;
+  initsleeplock(&rename_lock, "rename");
+
   int i = 0;
 
   initlock(&itable.lock, "itable");

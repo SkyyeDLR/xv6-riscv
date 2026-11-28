@@ -162,7 +162,8 @@ UPROGS=\
 	$U/_prio_order\
 	$U/_schedstat\
 	$U/_age_test\
-	$U/_fstest
+	$U/_fstest\
+	$U/_mv
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
 

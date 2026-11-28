@@ -530,7 +530,99 @@ sys_pipe(void)
   return 0;
 }
 
-uint64 
-sys_rename(void) { 
-  return -1; 
+struct sleeplock rename_lock;
+
+static int
+is_ancestor(struct inode *dir, uint target_inum)
+{
+  struct inode *curr = idup(dir);
+  struct inode *parent;
+  uint off;
+
+  while(1){
+    ilock(curr);
+    if(curr->inum == target_inum){
+      iunlockput(curr);
+      return 1;
+    }
+    if(curr->inum == ROOTINO){
+      iunlockput(curr);
+      return 0;
+    }
+    parent = dirlookup(curr, "..", &off);
+    iunlockput(curr);
+    if(parent == 0)
+      return 0;
+    curr = parent;
+  }
+}
+
+// Helper: zero out directory entry named `name` inside locked directory `dp`.
+static int
+dirunlink(struct inode *dp, char *name)
+{
+  struct dirent de;
+  uint off;
+  struct inode *ip = dirlookup(dp, name, &off);
+  if(ip == 0)
+    return -1;
+  iput(ip); // dirlookup increments refcount; drop it since we only need `off`
+
+  memset(&de, 0, sizeof(de));
+  if(writei(dp, 0, (uint64)&de, off, sizeof(de)) != sizeof(de))
+    panic("dirunlink: writei");
+  return 0;
+}
+
+uint64
+sys_rename(void)
+{
+  char oldpath[MAXPATH], newpath[MAXPATH];
+  char oldname[DIRSIZ], newname[DIRSIZ];
+  struct inode *dp_old = 0, *dp_new = 0;
+  struct inode *ip_old = 0, *ip_new = 0;
+  uint off_old, off_new;
+
+  if(argstr(0, oldpath, MAXPATH) < 0 || argstr(1, newpath, MAXPATH) < 0)
+    return -1;
+
+  acquiresleep(&rename_lock);
+  begin_op();
+
+  // Make sure to cleanup on success
+  if(ip_new)
+    iunlockput(ip_new);
+  iunlockput(ip_old);
+  iunlock(dp_old);
+  if(dp_new != dp_old)
+    iunlock(dp_new);
+  iput(dp_old);
+  if(dp_new != dp_old)
+    iput(dp_new);
+
+  end_op();
+  releasesleep(&rename_lock);
+  return 0;
+
+bad_unlock_all:
+  if(ip_new)
+    iunlock(ip_new);
+  iunlock(ip_old);
+bad_put_children:
+  if(ip_new)
+    iput(ip_new);
+  if(ip_old)
+    iput(ip_old);
+bad_unlock_parents:
+  iunlock(dp_old);
+  if(dp_new != dp_old)
+    iunlock(dp_new);
+bad:
+  if(dp_old)
+    iput(dp_old);
+  if(dp_new && dp_new != dp_old)
+    iput(dp_new);
+  end_op();
+  releasesleep(&rename_lock);
+  return -1;
 }
