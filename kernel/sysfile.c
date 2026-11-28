@@ -589,6 +589,17 @@ sys_rename(void)
   acquiresleep(&rename_lock);
   begin_op();
 
+  // Lock parent directories to prevent deadlocks
+  if(dp_old == dp_new){
+    ilock(dp_old);
+  } else if(dp_old->inum < dp_new->inum){
+    ilock(dp_old);
+    ilock(dp_new);
+  } else {
+    ilock(dp_new);
+    ilock(dp_old);
+  }
+
   // Make sure to cleanup on success
   if(ip_new)
     iunlockput(ip_new);
