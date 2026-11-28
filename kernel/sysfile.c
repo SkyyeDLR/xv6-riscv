@@ -600,6 +600,24 @@ sys_rename(void)
     ilock(dp_old);
   }
 
+  // Look up old entry
+  if((ip_old = dirlookup(dp_old, oldname, &off_old)) == 0){
+    goto bad_unlock_parents;
+  }
+
+  // Look up new entry (ok if it doesn't exist)
+  ip_new = dirlookup(dp_new, newname, &off_new);
+
+  // \target parent is the source directory
+  if(ip_old == dp_new){
+    goto bad_put_children;
+  }
+
+  // target is the source parent
+  if(ip_new == dp_old){
+    goto bad_put_children;
+  }
+
   // Make sure to cleanup on success
   if(ip_new)
     iunlockput(ip_new);
@@ -615,25 +633,25 @@ sys_rename(void)
   releasesleep(&rename_lock);
   return 0;
 
-bad_unlock_all:
-  if(ip_new)
-    iunlock(ip_new);
-  iunlock(ip_old);
-bad_put_children:
-  if(ip_new)
-    iput(ip_new);
-  if(ip_old)
-    iput(ip_old);
-bad_unlock_parents:
-  iunlock(dp_old);
-  if(dp_new != dp_old)
-    iunlock(dp_new);
-bad:
-  if(dp_old)
-    iput(dp_old);
-  if(dp_new && dp_new != dp_old)
-    iput(dp_new);
-  end_op();
-  releasesleep(&rename_lock);
-  return -1;
+  bad_unlock_all:
+    if(ip_new)
+      iunlock(ip_new);
+    iunlock(ip_old);
+  bad_put_children:
+    if(ip_new)
+      iput(ip_new);
+    if(ip_old)
+      iput(ip_old);
+  bad_unlock_parents:
+    iunlock(dp_old);
+    if(dp_new != dp_old)
+      iunlock(dp_new);
+  bad:
+    if(dp_old)
+      iput(dp_old);
+    if(dp_new && dp_new != dp_old)
+      iput(dp_new);
+    end_op();
+    releasesleep(&rename_lock);
+    return -1;
 }
